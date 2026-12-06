@@ -55,7 +55,8 @@ const words = (cmd) => cmd.split(/[^A-Za-z0-9_./\\:@~+*?-]+/).filter(Boolean).ma
 // target은 일지에 남기는 값이라 명령 전체가 아니라 파일 이름·브랜치만 적는다(비밀값이 일지에 남지 않게)
 // .env로 시작하는 파일은 모두 비밀 파일로 본다(.env, .env.local, .env.production.local, .env* 같은 글롭 포함). 예외는 이름만 적는 .env.example 하나
 const ENV_FILE = (name) => name.startsWith(".env") && name !== ".env.example";
-const MIGRATION = /^supabase\/migrations\/[^/]+$/;
+// supabase/: 이전 전 DB(정지 전까지 남김), db/: Neon
+const MIGRATION = /^(supabase|db)\/migrations\/[^/]+$/;
 const EXPECTED = /^fixtures\/.+\/expected\.(json|md)$/;
 
 const MIGRATION_RULE = (target) => ({

@@ -96,4 +96,12 @@ describe("다른 규칙은 그대로", () => {
   it("docs/prompts.md git add는 막는다", () => {
     expect(bash("git add docs/prompts.md").code).toBe(2);
   });
+
+  it.each(["supabase/migrations/20261029120000_create_core_tables.sql", "db/migrations/20261206120000_neon_core_tables.sql"])(
+    "있는 마이그레이션 파일 수정은 막고, 새 파일은 허용: %s",
+    (p) => {
+      expect(run("Edit", { file_path: at(p), old_string: "a", new_string: "b" }).err).toContain("1-적용한-마이그레이션-수정");
+      expect(run("Write", { file_path: at(p.replace(/\/[^/]+$/, "/29991231000000_new.sql")), content: "x" }).code).toBe(0);
+    },
+  );
 });

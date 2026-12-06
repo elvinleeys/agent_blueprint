@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../neon/server";
 import { BlueprintSchema, type Blueprint } from "../../core/schema/blueprint";
 import { fromDbError, fromZodError, type DbResult } from "./result";
 
@@ -24,7 +24,7 @@ const validate = (blueprint: unknown) => BlueprintSchema.safeParse(blueprint);
  * AI 원본을 덮어쓰지 않도록 새 판을 추가한다. 그 뒤의 자동 저장은 그 새 판을 갱신한다.
  * 최신 판에 지시서(prompt_exports)가 연결돼 있을 때도 지시서가 가리키는 내용을 바꾸지 않도록 새 판을 추가한다.
  */
-export async function saveBlueprint(db: SupabaseClient, projectId: string, blueprint: unknown): Promise<DbResult<RevisionInfo>> {
+export async function saveBlueprint(db: Db, projectId: string, blueprint: unknown): Promise<DbResult<RevisionInfo>> {
   const parsed = validate(blueprint);
   if (!parsed.success) return fromZodError(parsed.error, "설계도가 올바르지 않아 저장하지 않았습니다.");
   const payload = toPayload(parsed.data);
@@ -50,7 +50,7 @@ export async function saveBlueprint(db: SupabaseClient, projectId: string, bluep
 }
 
 /** 새 판 추가: AI 초안 생성·지시서 내보내기 시점에만 쓴다. revision 번호는 DB가 매긴다 */
-export async function createBlueprintRevision(db: SupabaseClient, projectId: string, blueprint: unknown): Promise<DbResult<RevisionInfo>> {
+export async function createBlueprintRevision(db: Db, projectId: string, blueprint: unknown): Promise<DbResult<RevisionInfo>> {
   const parsed = validate(blueprint);
   if (!parsed.success) return fromZodError(parsed.error, "설계도가 올바르지 않아 저장하지 않았습니다.");
 
@@ -61,7 +61,7 @@ export async function createBlueprintRevision(db: SupabaseClient, projectId: str
 }
 
 /** 설계도 불러오기. revision을 생략하면 가장 최근 판. 없으면 data가 null */
-export async function loadBlueprint(db: SupabaseClient, projectId: string, options: { revision?: number } = {}): Promise<DbResult<Blueprint | null>> {
+export async function loadBlueprint(db: Db, projectId: string, options: { revision?: number } = {}): Promise<DbResult<Blueprint | null>> {
   const base = db.from("blueprints").select(BLUEPRINT_COLUMNS).eq("project_id", projectId);
   const query = options.revision === undefined ? base.order("revision", { ascending: false }).limit(1) : base.eq("revision", options.revision);
   const { data, error } = await query.maybeSingle();
@@ -75,7 +75,7 @@ export async function loadBlueprint(db: SupabaseClient, projectId: string, optio
 }
 
 /** 판 삭제. 최신 판과 지시서가 연결된 판은 DB가 거부한다(conflict). 삭제된 행이 없으면 not_found */
-export async function deleteBlueprintRevision(db: SupabaseClient, projectId: string, revision: number): Promise<DbResult<{ revision: number }>> {
+export async function deleteBlueprintRevision(db: Db, projectId: string, revision: number): Promise<DbResult<{ revision: number }>> {
   const { data, error } = await db.from("blueprints").delete().eq("project_id", projectId).eq("revision", revision).select("id");
   if (error) return fromDbError(error, "판을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
   if (!(data as unknown[] | null)?.length) return { ok: false, kind: "not_found", message: "대상을 찾을 수 없습니다." };
@@ -83,7 +83,7 @@ export async function deleteBlueprintRevision(db: SupabaseClient, projectId: str
 }
 
 /** 판 목록(최신 순). nodes는 제외한 요약만 돌려준다 */
-export async function listBlueprintRevisions(db: SupabaseClient, projectId: string): Promise<DbResult<RevisionSummary[]>> {
+export async function listBlueprintRevisions(db: Db, projectId: string): Promise<DbResult<RevisionSummary[]>> {
   const { data, error } = await db
     .from("blueprints")
     .select("id, revision, title, generated_by, created_at, updated_at")

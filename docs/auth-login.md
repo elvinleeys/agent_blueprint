@@ -1,22 +1,23 @@
 # GitHub 로그인 설정과 확인 (F-015)
 
 ## 1. 설정 체크리스트 (코드 밖)
-- Supabase 대시보드 → Authentication → Providers → GitHub 켜기(GitHub OAuth App의 Client ID·Secret 입력)
-- GitHub OAuth App의 Authorization callback URL: `https://<프로젝트>.supabase.co/auth/v1/callback` (앱 주소가 아님)
-- Supabase → Authentication → URL Configuration → Redirect URLs에 `http://localhost:3000/**`와 배포 주소의 `/**` 추가(`/auth/callback`만 적으면 돌아올 주소와 맞지 않아 Site URL로 보내질 수 있다. 자세한 내용과 증상은 `docs/deploy-checklist.md` 3절·5절)
-- `.env.local`에 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (이 작업에서는 `SUPABASE_SERVICE_ROLE_KEY`를 쓰지 않는다)
+로그인은 Neon Auth(Managed Better Auth)가 맡는다(2026-12-06 Supabase에서 이전). 자세한 내용과 증상은 `docs/deploy-checklist.md` 3절·5절.
+- Neon 콘솔 → Auth → GitHub provider에 자기 GitHub OAuth App의 Client ID·Client secret 입력
+- GitHub OAuth App의 Authorization callback URL: **Neon Auth 주소 + `/callback/github`** (앱 주소가 아님, 끝부분은 자동으로 붙지 않음)
+- Neon Auth 허용 도메인에 배포 주소, 로컬은 allow localhost
+- `.env.local`에 `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET`(32자 이상, 비밀), `NEON_DATA_API_URL`
 
 ## 2. 동작
-홈(`/`)이 서비스 소개와 로그인("GitHub로 시작하기" 버튼 하나, 첫 로그인이 곧 회원가입)을 맡는다. 이동 판단은 `core/auth/redirect.ts`의 `decideRedirect`, 실행은 `proxy.ts`.
+홈(`/`)이 서비스 소개와 로그인("GitHub로 시작하기" 버튼 하나, 첫 로그인이 곧 회원가입)을 맡는다. 이동 판단은 `core/auth/redirect.ts`의 `decideRedirect`, 실행은 `proxy.ts`. 로그인 요청은 `app/api/auth/[...path]`가 Neon Auth로 넘기고, GitHub에서 돌아온 직후의 처리(세션 쿠키)는 `lib/neon/proxy.ts`가 한다.
 
 | 상황 | 결과 |
 | --- | --- |
 | 비로그인으로 `/projects`, `/account` 접근 | `/?next=<원래 경로>`로 이동 (`proxy.ts`) |
 | 로그인 성공 | `next`(같은 사이트 안의 경로만 허용, 없으면 `/projects`)로 이동 |
-| 로그인 실패·취소 | `/auth/callback`이 `/login?error=auth`로 보내고, `/login`이 `/?error=auth`로 넘겨 홈에 안내 문구 |
+| 로그인 실패·취소 | Neon Auth가 `/login?error=auth`(LoginButton의 `errorCallbackURL`)로 보내고, `/login`이 `/?error=auth`로 넘겨 홈에 안내 문구 |
 | 비로그인 `/login` | 쿼리(`next`, `error`)를 유지한 채 `/`로 이동 (`app/login/page.tsx`는 같은 이동을 하는 안전망) |
 | 로그인 상태에서 `/` 또는 `/login` | `next` 또는 `/projects`로 이동(`next`가 홈 자신이면 `/projects`) |
-| 로그아웃 | `signOut()` → `/` 이동 + `router.refresh()` |
+| 로그아웃 | `authClient.signOut()` → `/` 이동 + `router.refresh()` |
 
 ## 3. 로컬 확인
 1. `npm run dev` 후 로그아웃 상태에서 `http://localhost:3000/projects` → `/?next=%2Fprojects`, 소개와 "GitHub로 시작하기" 버튼

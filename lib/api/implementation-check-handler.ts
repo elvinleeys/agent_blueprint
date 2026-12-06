@@ -91,14 +91,14 @@ export async function handleImplementationCheckPost(request: Request, ctx: IdCon
   const input = parsed.data;
 
   // 0) AI 제안은 허용된 사용자만(화면과 같은 판단). 코드를 받거나 OpenAI를 부르기 전에 거절한다
-  if (input.useAi && (await checkFeature("ai", db)) !== "allowed") return respond(httpError(403, "feature_restricted", "AI 제안은 현재 제한된 기능입니다. AI 없이 검사해 주세요.", false));
+  if (input.useAi && (await checkFeature("ai")) !== "allowed") return respond(httpError(403, "feature_restricted", "AI 제안은 현재 제한된 기능입니다. AI 없이 검사해 주세요.", false));
 
   // 1) 코드 출처별로 DB를 읽기 전에 거절할 것은 먼저 거절한다
   let files: SourceFile[] = [];
   let target: RepoTarget | null = null;
   if (input.repo) {
     // 저장소 검사는 허용된 사용자만(화면과 같은 판단). GitHub를 부르기 전에 거절한다
-    const access = await checkFeature("repoCheck", db);
+    const access = await checkFeature("repoCheck");
     if (access !== "allowed") return respond(httpError(403, "feature_restricted", "GitHub 저장소 검사는 현재 제한된 기능입니다. 코드 폴더를 올려 검사해 주세요.", false));
     const url = parseRepoUrl(input.repo.url, input.repo.subdir);
     if (!url.ok) return respond(invalidInput(url.message));

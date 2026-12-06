@@ -12,7 +12,7 @@
    ```
    npm run demo:sql -- <프로젝트 id>
    ```
-4. 출력된 SQL 전체를 Supabase 대시보드 → **SQL Editor** → New query에 붙여넣고 **Run**합니다(`docs/db-migration.md`와 같은 방식).
+4. 출력된 SQL 전체를 Neon 콘솔 → **SQL Editor**에 붙여넣고 **Run**합니다(`docs/db-migration.md`와 같은 방식).
 5. 프로젝트의 **구조 설계** 탭을 새로고침하면 "상품 상세" 설계도(노드 8개: ProductDetailPage, ProductGallery, ProductInfo, PriceTag, OptionSelector, AddToCartButton, useCart, ReviewSummary)가 보입니다.
 
 설계도는 `fixtures/implementation-check/next/blueprint.json`(`core/schema/sample-blueprint.json` 기반 상품 상세)입니다. 지시서를 한 번도 내보내지 않았으므로 구현 검사의 기준은 "내보낸 기록이 없어 최신 판 1"입니다. **지시서** 탭에서 지시서를 내보내면 "지시서를 내보낸 판 1 기준"으로 바뀌는 것도 확인할 수 있습니다.

@@ -1,17 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { checkFeature, featureConfig, githubIdOf } from "./feature-access";
 
 vi.mock("server-only", () => ({}));
+const listAccounts = vi.hoisted(() => vi.fn());
+vi.mock("../neon/server", () => ({ neonAuth: () => ({ listAccounts }) }));
 
 const ON = { REPO_CHECK_ENABLED: "true", REPO_CHECK_ALLOWED_USERS: "111,222" };
 
-/** getUser가 돌려줄 사용자(인증 서버 응답 모양)를 정한 가짜 클라이언트 */
-function fakeDb(user: unknown, error: unknown = null) {
-  const getUser = vi.fn().mockResolvedValue({ data: { user }, error });
-  return { db: { auth: { getUser } } as unknown as SupabaseClient, getUser };
-}
-const user = (identities: { provider: string; id: string }[], user_metadata: Record<string, unknown> = {}) => ({ id: "uuid-1", user_metadata, identities });
+/** Neon Auth 서버의 연결된 계정 목록 응답 모양 */
+const accounts = (list: { providerId: string; accountId: string }[], error: unknown = null) =>
+  listAccounts.mockResolvedValue({ data: error ? null : list.map((a) => ({ id: "acc", userId: "uuid-1", ...a })), error });
+const github = (id: string) => accounts([{ providerId: "github", accountId: id }]);
+
+// 호출 기록은 vitest 기본 설정(clearMocks)이 테스트마다 지운다. 응답은 각 테스트가 정한다.
+// (여기서 mockReset·mockClear를 직접 부르면 vitest 5.0.5에서 나중에 넣은 예외 구현이 테스트 실패로 새어 나왔다.
+//  githubIdOf의 try/catch는 따로 재현해 정상임을 확인, 2026-12-06)
 
 describe("기능별 환경변수", () => {
   it("repoCheck는 REPO_CHECK_ENABLED·REPO_CHECK_ALLOWED_USERS를 읽는다", () => {
@@ -26,56 +29,63 @@ describe("기능별 환경변수", () => {
 
   it("기능마다 설정이 따로다: 저장소 검사를 켜고 허용해도 AI는 꺼져 있고, 그 반대도 같다", async () => {
     const both = { ...ON, AI_SUGGEST_ENABLED: "true", AI_SUGGEST_ALLOWED_USERS: "222" };
-    const { db } = fakeDb(user([{ provider: "github", id: "111" }]));
-    expect(await checkFeature("repoCheck", db, ON)).toBe("allowed");
-    expect(await checkFeature("ai", db, ON)).toBe("disabled");
+    github("111");
+    expect(await checkFeature("repoCheck", ON)).toBe("allowed");
+    expect(await checkFeature("ai", ON)).toBe("disabled");
     // AI 허용 목록(222)에는 없고 저장소 허용 목록(111·222)에는 있다
-    expect(await checkFeature("ai", db, both)).toBe("not_allowed");
-    expect(await checkFeature("ai", fakeDb(user([{ provider: "github", id: "222" }])).db, both)).toBe("allowed");
+    expect(await checkFeature("ai", both)).toBe("not_allowed");
+    github("222");
+    expect(await checkFeature("ai", both)).toBe("allowed");
   });
 
-  it("ai도 user_metadata를 허용 id로 바꿔도 identities가 다르면 통과하지 못한다", async () => {
+  it("ai도 GitHub가 아닌 계정의 id가 허용 id와 같아도 GitHub 계정 id가 다르면 통과하지 못한다", async () => {
     const env = { AI_SUGGEST_ENABLED: "true", AI_SUGGEST_ALLOWED_USERS: "333" };
-    const { db } = fakeDb(user([{ provider: "github", id: "999" }], { provider_id: "333", sub: "333" }));
-    expect(await checkFeature("ai", db, env)).toBe("not_allowed");
+    accounts([{ providerId: "github", accountId: "999" }, { providerId: "credential", accountId: "333" }]);
+    expect(await checkFeature("ai", env)).toBe("not_allowed");
   });
 });
 
-describe("GitHub id는 identities에서만", () => {
-  it("github identity의 숫자 id를 쓴다", async () => {
-    expect(await githubIdOf(fakeDb(user([{ provider: "github", id: "111" }])).db)).toBe("111");
+describe("GitHub id는 연결된 계정 목록의 github 항목에서만", () => {
+  it("github 계정의 숫자 id를 쓴다", async () => {
+    github("111");
+    expect(await githubIdOf()).toBe("111");
   });
 
-  it("user_metadata의 provider_id·sub를 허용 id로 바꿔도 통과하지 못한다(identities 기준)", async () => {
-    const { db } = fakeDb(user([{ provider: "github", id: "999" }], { provider_id: "111", sub: "111", user_name: "allowed-user" }));
-    expect(await githubIdOf(db)).toBe("999");
-    expect(await checkFeature("repoCheck", db, ON)).toBe("not_allowed");
+  it("다른 공급자 계정의 id가 허용 id여도 통과하지 못한다(github 항목 기준)", async () => {
+    accounts([{ providerId: "credential", accountId: "111" }, { providerId: "github", accountId: "999" }]);
+    expect(await githubIdOf()).toBe("999");
+    expect(await checkFeature("repoCheck", ON)).toBe("not_allowed");
   });
 
-  it("github identity가 없거나 숫자가 아니거나 getUser가 실패하면 null → not_allowed", async () => {
+  it("github 계정이 없거나 숫자가 아니거나 목록 조회가 실패하거나 응답 모양이 다르면 null → not_allowed", async () => {
     const cases = [
-      fakeDb(user([], { provider_id: "111" })),
-      fakeDb(user([{ provider: "email", id: "111" }])),
-      fakeDb(user([{ provider: "github", id: "abc" }])),
-      fakeDb(null, { message: "invalid jwt" }),
+      () => accounts([]),
+      () => accounts([{ providerId: "credential", accountId: "111" }]),
+      () => accounts([{ providerId: "github", accountId: "abc" }]),
+      () => accounts([], { message: "unauthorized", status: 401 }),
+      () => listAccounts.mockResolvedValue({ data: { accounts: [{ providerId: "github", accountId: "111" }] }, error: null }),
     ];
-    for (const { db } of cases) {
-      expect(await githubIdOf(db)).toBeNull();
-      expect(await checkFeature("repoCheck", db, ON)).toBe("not_allowed");
+    for (const setup of cases) {
+      setup();
+      expect(await githubIdOf()).toBeNull();
+      expect(await checkFeature("repoCheck", ON)).toBe("not_allowed");
     }
-    const throwing = { auth: { getUser: vi.fn().mockRejectedValue(new Error("network")) } } as unknown as SupabaseClient;
-    expect(await githubIdOf(throwing)).toBeNull();
+    listAccounts.mockImplementation(async () => {
+      throw new Error("network");
+    });
+    expect(await githubIdOf()).toBeNull();
   });
 });
 
 describe("checkFeature", () => {
   it("꺼져 있으면 인증 서버를 부르지 않고 disabled", async () => {
-    const { db, getUser } = fakeDb(user([{ provider: "github", id: "111" }]));
-    expect(await checkFeature("repoCheck", db, {})).toBe("disabled");
-    expect(getUser).not.toHaveBeenCalled();
+    github("111");
+    expect(await checkFeature("repoCheck", {})).toBe("disabled");
+    expect(listAccounts).not.toHaveBeenCalled();
   });
 
   it("켜져 있고 목록에 있으면 allowed", async () => {
-    expect(await checkFeature("repoCheck", fakeDb(user([{ provider: "github", id: "222" }])).db, ON)).toBe("allowed");
+    github("222");
+    expect(await checkFeature("repoCheck", ON)).toBe("allowed");
   });
 });

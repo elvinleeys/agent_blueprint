@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../neon/server";
 import { z } from "zod";
 import type { SpecInput } from "../../core/schema/spec-input";
 import { fromDbError, fromZodError, type DbResult } from "./result";
@@ -17,7 +17,7 @@ const COLUMNS = "overview, tokens, layout, component_rules, state_data, accessib
 const blank = (v: string | undefined) => (v && v.trim() !== "" ? v : null);
 
 /** 프로젝트당 1행(project_id unique)을 덮어쓴다. 이미지 파일은 저장하지 않고 image_count만 기록한다 */
-export async function saveSpecInput(db: SupabaseClient, projectId: string, input: { spec: SpecInput; route: string | null }): Promise<DbResult<null>> {
+export async function saveSpecInput(db: Db, projectId: string, input: { spec: SpecInput; route: string | null }): Promise<DbResult<null>> {
   const { spec } = input;
   const row = {
     project_id: projectId,
@@ -51,7 +51,7 @@ const RowSchema = z.object({
 });
 
 /** 저장된 스펙 입력 불러오기. 없으면 data가 null. 읽은 값도 검증한 뒤에만 돌려준다 */
-export async function loadSpecInput(db: SupabaseClient, projectId: string): Promise<DbResult<StoredSpecInput | null>> {
+export async function loadSpecInput(db: Db, projectId: string): Promise<DbResult<StoredSpecInput | null>> {
   const { data, error } = await db.from("spec_inputs").select(COLUMNS).eq("project_id", projectId).maybeSingle();
   if (error) return fromDbError(error, LOAD_FAILED);
   if (!data) return { ok: true, data: null };
@@ -72,7 +72,7 @@ const RouteSchema = z.string().regex(/^\/[^\s]{0,199}$/, "화면 주소는 /로 
  * 화면 주소만 저장한다(스펙 7개 항목·이미지 수는 건드리지 않음). 지시서 탭에서 쓴다.
  * 행이 있으면 route만 update하고, 없으면 빈 스펙으로 새로 만든다.
  */
-export async function saveSpecRoute(db: SupabaseClient, projectId: string, route: string | null): Promise<DbResult<null>> {
+export async function saveSpecRoute(db: Db, projectId: string, route: string | null): Promise<DbResult<null>> {
   const parsed = RouteSchema.safeParse(route);
   if (!parsed.success) return fromZodError(parsed.error, "화면 주소가 올바르지 않아 저장하지 않았습니다.");
 

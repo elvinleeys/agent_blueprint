@@ -2,18 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBlueprintRevision } from "../db/blueprints";
 import { getProject } from "../db/projects";
 import { saveSpecInput } from "../db/spec-inputs";
-import { createClient } from "../supabase/server";
+import { createDb, getUser } from "../neon/server";
 import { draftBlueprint, type DraftResult } from "./draft-blueprint";
 import { handleDraftRequest } from "./draft-handler";
 
 vi.mock("server-only", () => ({}));
-vi.mock("../supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("../neon/server", () => ({ getUser: vi.fn(), createDb: vi.fn() }));
 vi.mock("./draft-blueprint", () => ({ draftBlueprint: vi.fn() }));
 vi.mock("../db/projects", () => ({ getProject: vi.fn() }));
 vi.mock("../db/blueprints", () => ({ createBlueprintRevision: vi.fn() }));
 vi.mock("../db/spec-inputs", () => ({ saveSpecInput: vi.fn() }));
 
-const getClaims = vi.fn();
+const signedIn = { id: "user-1", email: null, name: null, image: null };
 const draft = vi.mocked(draftBlueprint);
 
 const STACK = { framework: "next", styling: "css-modules", architecture: "fsd" };
@@ -36,8 +36,8 @@ const lastOf = async (res: Response) => (await lines(res)).at(-1);
 
 let logSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
-  vi.mocked(createClient).mockResolvedValue({ auth: { getClaims } } as never);
-  getClaims.mockResolvedValue({ data: { claims: { sub: "user-1" } }, error: null });
+  vi.mocked(createDb).mockReset().mockReturnValue({} as never);
+  vi.mocked(getUser).mockReset().mockResolvedValue(signedIn);
   draft.mockReset();
   vi.mocked(getProject).mockReset();
   vi.mocked(createBlueprintRevision).mockReset();
@@ -50,21 +50,15 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("handleDraftRequest", () => {
   it("세션이 없으면 401이고 초안 생성은 호출하지 않는다", async () => {
-    getClaims.mockResolvedValue({ data: null, error: { message: "no session" } });
+    vi.mocked(getUser).mockResolvedValue(null);
     const res = await handleDraftRequest(form());
     expect(res.status).toBe(401);
     expect((await res.json()).error.code).toBe("unauthorized");
     expect(draft).not.toHaveBeenCalled();
   });
 
-  it("claims가 비어 있어도 401", async () => {
-    getClaims.mockResolvedValue({ data: { claims: null }, error: null });
-    expect((await handleDraftRequest(form())).status).toBe(401);
-    expect(draft).not.toHaveBeenCalled();
-  });
-
   it("세션 확인은 요청 본문을 읽기 전에 한다(401이면 본문을 파싱하지 않음)", async () => {
-    getClaims.mockResolvedValue({ data: null, error: { message: "x" } });
+    vi.mocked(getUser).mockResolvedValue(null);
     const res = await handleDraftRequest(new Request("http://localhost/api/draft", { method: "POST", body: "not multipart" }));
     expect(res.status).toBe(401);
   });
@@ -152,7 +146,7 @@ describe("handleDraftRequest", () => {
     expect(JSON.stringify(msgs)).not.toContain("sk-secret");
     expect(vi.mocked(console.error).mock.calls.flat().join(" ")).not.toContain("sk-secret-12345"); // 서버 로그에서도 키 형태는 가린다
 
-    vi.mocked(createClient).mockRejectedValue(new Error("env missing"));
+    vi.mocked(getUser).mockRejectedValue(new Error("env missing"));
     res = await handleDraftRequest(form());
     expect(res.status).toBe(500);
   });

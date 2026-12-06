@@ -1,15 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { decideRedirect } from "@/core/auth/redirect";
-import { updateSession } from "@/lib/supabase/proxy";
+import { updateSession } from "@/lib/neon/proxy";
 
 export async function proxy(request: NextRequest) {
-  const { response, isAuthed } = await updateSession(request);
+  const session = await updateSession(request);
+  if (session.kind === "oauth_redirect") return session.response;
+
+  const { response, isAuthed } = session;
   const to = decideRedirect({ pathname: request.nextUrl.pathname, search: request.nextUrl.search, isAuthed });
   if (!to) return response;
 
   const redirect = NextResponse.redirect(new URL(to, request.url));
   // 갱신된 세션 쿠키를 잃지 않도록 복사한다
-  response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+  response.headers.getSetCookie().forEach((c) => redirect.headers.append("Set-Cookie", c));
   return redirect;
 }
 

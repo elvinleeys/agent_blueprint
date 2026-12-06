@@ -5,8 +5,8 @@ import Home from "../../app/page";
 import { FLOW_STEPS, CLEANUP_TEXT } from "./HomeSections";
 import { HERO_DESCRIPTION, HERO_TITLE, SIGNUP_NOTE } from "./HomeIntro";
 
-vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({}) }));
-vi.mock("../../lib/supabase/client", () => ({ createClient: () => ({}) }));
+vi.mock("@/lib/neon/client", () => ({ authClient: {} }));
+vi.mock("../../lib/neon/client", () => ({ authClient: {} }));
 
 // 서버 렌더링 스모크 테스트. 홈은 로그인·DB·AI 없이 정적 예시만 그린다(로그인 상태 이동은 proxy가 맡음)
 const out = renderToString(<Home params={Promise.resolve({})} searchParams={Promise.resolve({})} />).replaceAll("<!-- -->", "");

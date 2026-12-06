@@ -1,6 +1,6 @@
 // 구현 검사 화면 시연용: 예시 설계도(상품 상세)를 이미 만든 프로젝트에 넣는 SQL을 출력한다.
 //   npm run demo:sql -- <프로젝트 id>
-// 출력된 SQL을 Supabase 대시보드 SQL 편집기에 붙여넣어 실행한다(docs/db-migration.md와 같은 방식). 이 스크립트는 DB에 접속하지 않고 비밀값도 쓰지 않는다.
+// 출력된 SQL을 Neon 콘솔 SQL Editor에 붙여넣어 실행한다(docs/db-migration.md와 같은 방식). 이 스크립트는 DB에 접속하지 않고 비밀값도 쓰지 않는다.
 // 설계도는 fixtures/implementation-check/next/blueprint.json(core/schema/sample-blueprint.json 기반 상품 상세, Next.js + Tailwind + FSD)이고,
 // 시연 코드 폴더(fixtures/demo-implementation-check)는 이 설계도에 맞춰 만들어져 있다.
 import { readFileSync } from "node:fs";

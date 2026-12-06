@@ -1,5 +1,24 @@
 # DB 마이그레이션 적용 절차 (표 4개 + RLS)
 
+## Neon (2026-12-06부터 사용)
+
+**Neon 콘솔의 SQL Editor**로 직접 실행한다(추가 설치·DB 비밀번호 필요 없음). Claude는 DB에 아무것도 적용하지 않는다.
+이미 적용한 마이그레이션 파일은 고치지 않는다. 바꿀 것이 생기면 번호를 이어 새 파일을 만든다(보호 훅이 막는다).
+
+| 순서 | 파일 | 내용 |
+| --- | --- | --- |
+| 1 | `db/migrations/20261206120000_neon_core_tables.sql` | 표 4개·트리거·RLS·정책 15개·GRANT. Supabase 두 파일(아래)을 합친 것. FK는 `neon_auth."user"(id) on delete cascade`, 권한 회수 대상은 `anonymous`·`authenticated` |
+| 2 | `db/migrations/20261206130000_current_user_id.sql` | `public.current_user_id()`(security definer, `select auth.uid()`)를 만들고 정책·`projects.user_id` 기본값이 이 함수를 쓰게 바꿈 |
+| 확인 | `db/tests/rls-isolation.sql` | 격리·이력 규칙·권한 확인. 끝에 rollback이라 데이터가 남지 않음. 오류 없이 끝나고 마지막 2행(fk, fn)이 모두 ok면 통과 |
+
+Supabase와 다른 점:
+- 이 Neon 프로젝트는 `authenticated` 역할에 `auth` 스키마 사용 권한이 없고 부여도 할 수 없다. 그래서 정책이 `auth.uid()`를 직접 부르지 못하고 2번의 함수를 거친다(함수 소유자 권한으로 `auth.uid()`를 읽고, 실행은 `authenticated`만).
+- SQL Editor에서는 `request.jwt.claims` 설정으로 로그인 사용자를 흉내 낼 수 없다(`auth.uid()`는 서명된 JWT로 시작한 세션만 읽음). 확인 스크립트는 트랜잭션 안에서만 함수를 시험용으로 바꿔 끼운다. 실제 JWT 경로는 앱에서 로그인해 확인한다.
+- `neon_auth.account`에는 GitHub 토큰이 들어 있다. 앱 역할(`authenticated`·`anonymous`)에 이 표 권한을 주지 않는다(확인 스크립트가 검사).
+- 데이터 이전 SQL: `db/data-migration/`(`docs/deploy-checklist.md` 7절).
+
+## Supabase (이전 기록, 프로젝트 정지 전까지 남김)
+
 대상 SQL: `supabase/migrations/20261029120000_create_core_tables.sql` (projects, spec_inputs, blueprints, prompt_exports)
 이 절차는 **대시보드 SQL 편집기**로 직접 실행하는 방법이다(추가 설치·DB 비밀번호 필요 없음). 이 작업에서 Claude는 DB에 아무것도 적용하지 않는다.
 

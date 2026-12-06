@@ -84,6 +84,12 @@ describe("checkFeature", () => {
     expect(listAccounts).not.toHaveBeenCalled();
   });
 
+  it('목록이 "*"이면 인증 서버를 부르지 않고 allowed', async () => {
+    expect(await checkFeature("repoCheck", { REPO_CHECK_ENABLED: "true", REPO_CHECK_ALLOWED_USERS: "*" })).toBe("allowed");
+    expect(await checkFeature("ai", { AI_SUGGEST_ENABLED: "true", AI_SUGGEST_ALLOWED_USERS: "*" })).toBe("allowed");
+    expect(listAccounts).not.toHaveBeenCalled();
+  });
+
   it("켜져 있고 목록에 있으면 allowed", async () => {
     github("222");
     expect(await checkFeature("repoCheck", ON)).toBe("allowed");

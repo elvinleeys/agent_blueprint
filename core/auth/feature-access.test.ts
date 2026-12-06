@@ -27,4 +27,16 @@ describe("허용 판단", () => {
     expect(decideAccess(on, null)).toBe("not_allowed");
     expect(decideAccess(parseFeatureConfig("true", ""), "123")).toBe("not_allowed");
   });
+
+  it('목록에 "*"가 있으면 로그인한 모든 사용자 allowed(id를 몰라도), 꺼져 있으면 여전히 disabled', () => {
+    for (const raw of ["*", " * ", "123,*"]) {
+      const all = parseFeatureConfig("true", raw);
+      expect(all.allowAll).toBe(true);
+      expect(decideAccess(all, "999")).toBe("allowed");
+      expect(decideAccess(all, null)).toBe("allowed");
+    }
+    expect(decideAccess(parseFeatureConfig(undefined, "*"), "999")).toBe("disabled");
+    // "*"가 다른 글자와 붙어 있으면 모두 허용이 아니다
+    for (const raw of ["**", "*123", "all"]) expect(parseFeatureConfig("true", raw).allowAll).toBeUndefined();
+  });
 });

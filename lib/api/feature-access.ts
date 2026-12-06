@@ -34,9 +34,9 @@ export async function githubIdOf(): Promise<string | null> {
   }
 }
 
-/** 서버 라우트·서버 컴포넌트 공용(로그인한 요청 안에서 부른다). 꺼져 있으면 인증 서버를 부르지 않는다 */
+/** 서버 라우트·서버 컴포넌트 공용(로그인한 요청 안에서 부른다). 꺼져 있거나 모두 허용("*")이면 인증 서버를 부르지 않는다 */
 export async function checkFeature(feature: FeatureId, env: Record<string, string | undefined> = process.env): Promise<Access> {
   const config = featureConfig(feature, env);
-  if (!config.enabled) return "disabled";
+  if (!config.enabled || config.allowAll) return decideAccess(config, null);
   return decideAccess(config, await githubIdOf());
 }

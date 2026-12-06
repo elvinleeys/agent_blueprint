@@ -152,7 +152,7 @@ tasks/                     # 계획·테스트 결과·응답 원문 (draft-test
 - 환경변수는 `.env.local`에만 두고 커밋하지 않는다. `NEXT_PUBLIC_` 접두사는 브라우저에 노출해도 되는 값에만 붙인다.
 - `GITHUB_TOKEN`(선택, 서버 전용)은 공개 저장소만 읽고 다른 권한이 없는 fine-grained 토큰만 쓴다. `lib/code-source/github.ts`에서만 읽고 `api.github.com` 요청 머리말에만 붙이며, 화면·응답·로그·오류 문구에 넣지 않는다. 없어도 동작해야 한다(토큰 없이 시간당 60번). 만드는 법은 `docs/deploy-checklist.md` 1절.
 - GitHub 저장소 주소는 `core/code-source/github-url`로 검증한 owner·repo·브랜치만 쓰고, 사용자 주소로 직접 요청하지 않는다(고정 호스트 주소를 새로 만든다. 리다이렉트는 codeload의 같은 저장소만).
-- 구현 검사의 GitHub 저장소 입력(`REPO_CHECK_ENABLED`·`REPO_CHECK_ALLOWED_USERS`)과 AI 제안(`AI_SUGGEST_ENABLED`·`AI_SUGGEST_ALLOWED_USERS`)은 서버 설정으로 켜고(기본 꺼짐) 허용 목록의 GitHub 숫자 id만 쓴다. 판단은 `core/auth/feature-access` 한 곳이고, id는 Neon Auth `listAccounts()`의 github 항목 `accountId`에서만 읽는다(사용자가 바꿀 수 있는 프로필 값은 쓰지 않음). 화면은 서버 컴포넌트가 판단해 내려 준 값만 쓰고, API도 같은 판단으로 GitHub·OpenAI를 부르기 전에 403을 돌려준다. 사용자별 횟수 제한은 아직 없으므로 여러 사람에게 공개하기 전에 넣는다(스펙 고도화 ①). 설정 방법은 `docs/deploy-checklist.md` 1절.
+- 구현 검사의 GitHub 저장소 입력(`REPO_CHECK_ENABLED`·`REPO_CHECK_ALLOWED_USERS`)과 AI 제안(`AI_SUGGEST_ENABLED`·`AI_SUGGEST_ALLOWED_USERS`)은 서버 설정으로 켜고(기본 꺼짐) 허용 목록의 GitHub 숫자 id만 쓴다. 목록이 `*`이면 로그인한 모든 사용자 허용(잠시 공개용, `.env.example` 주석). 판단은 `core/auth/feature-access` 한 곳이고, id는 Neon Auth `listAccounts()`의 github 항목 `accountId`에서만 읽는다(사용자가 바꿀 수 있는 프로필 값은 쓰지 않음). 화면은 서버 컴포넌트가 판단해 내려 준 값만 쓰고, API도 같은 판단으로 GitHub·OpenAI를 부르기 전에 403을 돌려준다. 사용자별 횟수 제한은 아직 없으므로 여러 사람에게 공개하기 전에 넣는다(스펙 고도화 ①). 설정 방법은 `docs/deploy-checklist.md` 1절.
 
 ## 금지 사항
 

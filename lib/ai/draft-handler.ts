@@ -3,10 +3,10 @@ import { dbFailureToHttp } from "../api/http";
 import { createBlueprintRevision } from "../db/blueprints";
 import { getProject } from "../db/projects";
 import { saveSpecInput } from "../db/spec-inputs";
-import { createClient } from "../supabase/server";
+import { requireSession } from "../api/session";
 import { draftBlueprint } from "./draft-blueprint";
 import { ndjsonResponse } from "./draft-stream";
-import { internalError, parseDraftRequest, toErrorResponse, unauthorized, type HttpError } from "./draft-http";
+import { internalError, parseDraftRequest, toErrorResponse, type HttpError } from "./draft-http";
 
 const respond = (e: HttpError) => Response.json(e.body, { status: e.status });
 const redact = (s: string) => s.replace(/sk-[A-Za-z0-9_\-*.]{6,}/g, "sk-***");
@@ -19,9 +19,9 @@ const logFailure = (e: unknown) => console.error("draft route failed:", e instan
 export async function handleDraftRequest(request: Request): Promise<Response> {
   const startedAt = Date.now();
   try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.getClaims();
-    if (error || !data?.claims) return respond(unauthorized());
+    const session = await requireSession();
+    if (!session.ok) return session.response;
+    const db = session.db;
 
     const parsed = await parseDraftRequest(request);
     if (!parsed.ok) return respond(parsed.error);
@@ -30,7 +30,7 @@ export async function handleDraftRequest(request: Request): Promise<Response> {
     // 스택은 요청값이 아니라 프로젝트에 저장된 값을 쓴다
     let stack = parsed.input.stack;
     if (parsed.projectId) {
-      const project = await getProject(supabase, parsed.projectId);
+      const project = await getProject(db, parsed.projectId);
       if (!project.ok) return respond(dbFailureToHttp(project));
       stack = project.data.stack;
     }
@@ -39,12 +39,12 @@ export async function handleDraftRequest(request: Request): Promise<Response> {
     // 여기까지의 오류는 상태 코드로 응답했다. 이후는 200 스트림에 단계·완료·오류 알림을 줄 단위로 보낸다
     const input = { ...parsed.input, stack };
     const projectId = parsed.projectId;
-    const userId = data.claims.sub;
+    const userId = session.userId;
     return ndjsonResponse(async (send) => {
       try {
         send({ type: "stage", stage: "accepted" });
         // 스펙 입력(7개 항목·화면 주소·이미지 수)은 AI 호출과 나란히 저장한다. 실패해도 초안 생성은 계속한다(이미지 원본은 저장하지 않는다)
-        const specSave = projectId ? saveSpecInput(supabase, projectId, { spec: input.spec, route: input.route }) : null;
+        const specSave = projectId ? saveSpecInput(db, projectId, { spec: input.spec, route: input.route }) : null;
         const result = await draftBlueprint(input, { startedAt, onProgress: (e) => send({ type: "stage", ...e }) });
         const specSaved = specSave ? (await specSave).ok : null;
 
@@ -52,7 +52,7 @@ export async function handleDraftRequest(request: Request): Promise<Response> {
         let saved: Awaited<ReturnType<typeof createBlueprintRevision>> | null = null;
         if (result.ok && projectId) {
           send({ type: "stage", stage: "saving" });
-          saved = await createBlueprintRevision(supabase, projectId, result.blueprint);
+          saved = await createBlueprintRevision(db, projectId, result.blueprint);
         }
         // 서버 로그에는 사용량과 결과만 남긴다. 이미지·응답 원문·키는 남기지 않는다
         console.log(

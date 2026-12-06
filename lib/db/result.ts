@@ -20,7 +20,7 @@ const CONFLICT_MESSAGES: Record<string, string> = {
   BP003: "지시서와 연결된 판은 삭제할 수 없습니다.",
 };
 
-/** Supabase 오류를 사용자용 결과로 바꾼다. 원본 문구는 로그에 남기지 않고 코드·이름만 남긴다 */
+/** Data API(PostgREST 형식) 오류를 사용자용 결과로 바꾼다. 원본 문구는 로그에 남기지 않고 코드·이름만 남긴다 */
 export function fromDbError(error: DbError, unavailableMessage: string): DbFailure {
   console.error("db error:", error.code ?? "-", error.name ?? "-");
   if (error.code && NOT_FOUND_CODES.has(error.code)) return { ok: false, kind: "not_found", message: "대상을 찾을 수 없습니다." };

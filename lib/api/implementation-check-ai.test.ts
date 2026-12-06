@@ -8,7 +8,7 @@ import { handleImplementationCheckPost } from "./implementation-check-handler";
 import { requireSession } from "./session";
 
 // 구현 검사 API의 AI 제안(5-4). OpenAI는 가짜 클라이언트로만 부른다(실제 호출 없음).
-// 허용 판단은 가짜로 바꾸지 않고(getUser·환경변수로) 실제 판단 함수를 거친다.
+// 허용 판단은 가짜로 바꾸지 않고(listAccounts·환경변수로) 실제 판단 함수를 거친다.
 
 const fake = vi.hoisted(() => ({ create: undefined as unknown as ReturnType<typeof import("vitest").vi.fn>, throwOnCreate: false }));
 
@@ -28,9 +28,14 @@ vi.mock("../ai/draft-blueprint", async (orig) => ({
 const ID = "3f2b8c1e-9a4d-4e0b-8d7a-1c2b3a4d5e6f";
 const ALLOWED = "111";
 const MARK = "SECRET_AI_CODE_MARKER_7733";
-const getUser = vi.fn();
-const db = { auth: { getUser } } as never;
-const githubUser = (id: string, user_metadata: Record<string, unknown> = {}) => ({ data: { user: { id: "uuid-1", user_metadata, identities: [{ provider: "github", id }] } }, error: null });
+const listAccounts = vi.hoisted(() => vi.fn());
+vi.mock("../neon/server", () => ({ neonAuth: () => ({ listAccounts }) }));
+const db = {} as never;
+/** Neon Auth의 연결된 계정 목록. other는 GitHub가 아닌 계정의 id(허용 판단에 쓰이면 안 됨) */
+const githubUser = (id: string, other?: string) => ({
+  data: [{ providerId: "github", accountId: id }, ...(other ? [{ providerId: "credential", accountId: other }] : [])],
+  error: null,
+});
 
 const files = (name = "renamed") => loadCode("next", name).map(({ path, content }) => ({ path, content: path.endsWith("ItemImages.tsx") ? content.replace("return", `// ${MARK}\n  return`) : content }));
 const post = (body: unknown) => new Request(`http://localhost/api/projects/${ID}/implementation-check`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
@@ -54,7 +59,7 @@ beforeEach(() => {
   vi.stubEnv("AI_SUGGEST_ALLOWED_USERS", ALLOWED);
   fake.throwOnCreate = false;
   replies();
-  getUser.mockReset().mockResolvedValue(githubUser(ALLOWED));
+  listAccounts.mockReset().mockResolvedValue(githubUser(ALLOWED));
   vi.mocked(requireSession).mockReset().mockResolvedValue({ ok: true, db, userId: "uuid-1" });
   vi.mocked(getProject).mockReset().mockResolvedValue({ ok: true, data: {} as never });
   vi.mocked(loadLatestExportedRevision).mockReset().mockResolvedValue({ ok: true, data: 2 });
@@ -71,8 +76,8 @@ const withoutAi = async () => (await json(await call({ codeFiles: files() }))).r
 describe("허용 판단: OpenAI를 부르기 전에 403", () => {
   it.each([
     ["기능 꺼짐(기본값)", () => vi.stubEnv("AI_SUGGEST_ENABLED", "")],
-    ["허용 목록 밖", () => getUser.mockResolvedValue(githubUser("999"))],
-    ["user_metadata만 허용 id로 바꿈", () => getUser.mockResolvedValue(githubUser("999", { provider_id: ALLOWED, sub: ALLOWED }))],
+    ["허용 목록 밖", () => listAccounts.mockResolvedValue(githubUser("999"))],
+    ["GitHub가 아닌 계정의 id만 허용 id", () => listAccounts.mockResolvedValue(githubUser("999", ALLOWED))],
   ])("%s → 403 feature_restricted, OpenAI 호출 0번", async (_, arrange) => {
     arrange();
     const res = await call({ codeFiles: files(), useAi: true });
@@ -89,7 +94,7 @@ describe("허용 판단: OpenAI를 부르기 전에 403", () => {
       expect((await json(res)).ai).toBeUndefined();
     }
     expect(fake.create).not.toHaveBeenCalled();
-    expect(getUser).not.toHaveBeenCalled();
+    expect(listAccounts).not.toHaveBeenCalled();
   });
 });
 

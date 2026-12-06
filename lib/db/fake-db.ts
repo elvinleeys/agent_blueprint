@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../neon/server";
 
 type Result = { data?: unknown; error?: { code?: string; name?: string } | null };
 
@@ -21,6 +21,6 @@ export function fakeDb(...results: Result[]) {
       },
     },
   );
-  const db = { from: (table: string) => (calls.push(["from", table]), chain) } as unknown as SupabaseClient;
+  const db = { from: (table: string) => (calls.push(["from", table]), chain) } as unknown as Db;
   return { db, calls };
 }

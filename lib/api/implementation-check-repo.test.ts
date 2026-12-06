@@ -9,7 +9,7 @@ import { loadLatestBlueprintRef, loadLatestExportedRevision } from "../db/prompt
 import { handleImplementationCheckPost } from "./implementation-check-handler";
 import { requireSession } from "./session";
 
-// 구현 검사 API의 GitHub 저장소 입력(4f-3). 허용 판단은 가짜로 바꾸지 않고(getUser·환경변수로) 실제 판단 함수를 거친다.
+// 구현 검사 API의 GitHub 저장소 입력(4f-3). 허용 판단은 가짜로 바꾸지 않고(listAccounts·환경변수로) 실제 판단 함수를 거친다.
 // GitHub는 가짜 fetch로만 부른다(실제 호출 없음).
 
 vi.mock("server-only", () => ({}));
@@ -24,9 +24,14 @@ const ALLOWED = "111";
 const URL_ = "https://github.com/acme/shop";
 const MARK = "SECRET_REPO_CODE_MARKER_5521";
 
-const getUser = vi.fn();
-const db = { auth: { getUser } } as never;
-const githubUser = (id: string, user_metadata: Record<string, unknown> = {}) => ({ data: { user: { id: "uuid-1", user_metadata, identities: [{ provider: "github", id }] } }, error: null });
+const listAccounts = vi.hoisted(() => vi.fn());
+vi.mock("../neon/server", () => ({ neonAuth: () => ({ listAccounts }) }));
+const db = {} as never;
+/** Neon Auth의 연결된 계정 목록. other는 GitHub가 아닌 계정의 id(허용 판단에 쓰이면 안 됨) */
+const githubUser = (id: string, other?: string) => ({
+  data: [{ providerId: "github", accountId: id }, ...(other ? [{ providerId: "credential", accountId: other }] : [])],
+  error: null,
+});
 
 const ctx = () => ({ params: Promise.resolve({ id: ID }) });
 const post = (body: unknown, signal?: AbortSignal) =>
@@ -79,7 +84,7 @@ beforeEach(() => {
   vi.stubEnv("REPO_CHECK_ENABLED", "true");
   vi.stubEnv("REPO_CHECK_ALLOWED_USERS", `${ALLOWED},222`);
   vi.stubEnv("GITHUB_TOKEN", "");
-  getUser.mockReset().mockResolvedValue(githubUser(ALLOWED));
+  listAccounts.mockReset().mockResolvedValue(githubUser(ALLOWED));
   vi.mocked(requireSession).mockReset().mockResolvedValue({ ok: true, db, userId: "uuid-1" });
   vi.mocked(getProject).mockReset().mockResolvedValue({ ok: true, data: {} as never });
   vi.mocked(loadLatestExportedRevision).mockReset().mockResolvedValue({ ok: true, data: 2 });
@@ -100,18 +105,18 @@ describe("허용 판단: GitHub를 부르기 전에 403", () => {
     const res = await call({ repo: { url: URL_ } });
     expect(res.status).toBe(403);
     expect((await json(res)).error).toMatchObject({ code: "feature_restricted", message: expect.stringContaining("현재 제한된 기능") });
-    expect(getUser).not.toHaveBeenCalled();
+    expect(listAccounts).not.toHaveBeenCalled();
     expect(calls).toHaveLength(0);
   });
 
   it("켜져 있어도 허용 목록 밖이면 403, GitHub 호출 0번", async () => {
-    getUser.mockResolvedValue(githubUser("999"));
+    listAccounts.mockResolvedValue(githubUser("999"));
     expect((await call({ repo: { url: URL_ } })).status).toBe(403);
     expect(calls).toHaveLength(0);
   });
 
-  it("user_metadata의 provider_id·sub·user_name을 허용 사용자로 바꿔도 identities가 다르면 403, GitHub 호출 0번", async () => {
-    getUser.mockResolvedValue(githubUser("999", { provider_id: ALLOWED, sub: ALLOWED, user_name: "allowed-user" }));
+  it("GitHub가 아닌 계정의 id가 허용 id여도 GitHub 계정 id가 다르면 403, GitHub 호출 0번", async () => {
+    listAccounts.mockResolvedValue(githubUser("999", ALLOWED));
     expect((await call({ repo: { url: URL_ } })).status).toBe(403);
     expect(calls).toHaveLength(0);
   });
@@ -119,7 +124,7 @@ describe("허용 판단: GitHub를 부르기 전에 403", () => {
   it("코드 폴더 올리기(codeFiles)는 허용 판단 없이 지금처럼 된다", async () => {
     vi.stubEnv("REPO_CHECK_ENABLED", "");
     expect((await call({ codeFiles: code })).status).toBe(200);
-    expect(getUser).not.toHaveBeenCalled();
+    expect(listAccounts).not.toHaveBeenCalled();
   });
 });
 
